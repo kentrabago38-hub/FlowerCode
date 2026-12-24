@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Check, Copy, Download, Eye, Music, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Check, CloudUpload, Copy, Download, Eye, Music, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import {
   DEFAULT_CUSTOMIZATION,
   GardenCustomization,
   buildShareableUrl,
 } from '../config/gardenConfig';
+import { PublishStatus, checkPublishStatus, publishGardenToGitHub } from '../engine/githubPublisher';
 import { BundledSongConfig, StoredLocalSong } from '../engine/songStore';
 import { GardenPhoto, PhotoDisplaySettings } from '../types/photos';
 import { PhotoManagerPanel } from './PhotoManagerPanel';
@@ -52,12 +53,24 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
   const [draft, setDraft] = useState<GardenCustomization>(config);
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<'photos' | 'messages' | 'letter' | 'lyrics'>(initialTab);
+  const [publishStatus, setPublishStatus] = useState<PublishStatus>({ configured: false });
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishMessage, setPublishMessage] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(null);
 
   React.useEffect(() => {
     if (open) {
       setDraft(config);
       setCopied(false);
       setTab(initialTab);
+      setPublishMessage(null);
+      let active = true;
+      checkPublishStatus().then((st) => {
+        if (active) setPublishStatus(st);
+      });
+      return () => {
+        active = false;
+      };
     }
   }, [open, config, initialTab]);
 
@@ -514,6 +527,95 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
                 />
               </div>
             </div>
+          )}
+        </div>
+
+        {/* Automatic Save to GitHub / Vercel Bar */}
+        <div className="border-t border-white/10 bg-[#0b1024] px-6 py-3 space-y-2">
+          {publishStatus.configured ? (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <CloudUpload className="h-4 w-4 text-[#f6c96e] shrink-0" />
+                <p className="font-mono text-[11px] text-[#d7d0e8] truncate">
+                  Auto-save to{' '}
+                  <span className="text-[#f4effa]">{publishStatus.repo}</span>
+                  {publishStatus.branch ? ` (${publishStatus.branch})` : ''}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  value={ownerPassword}
+                  onChange={(e) => setOwnerPassword(e.target.value)}
+                  placeholder="Owner password"
+                  aria-label="Owner publish password"
+                  autoComplete="off"
+                  className="w-36 rounded-md bg-[#12162d] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4effa] placeholder:text-[#7e7899] focus:border-[#f6c96e] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={publishing || !ownerPassword}
+                  onClick={async () => {
+                    onSave(draft);
+                    setPublishing(true);
+                    setPublishMessage({ kind: 'info', text: 'Preparing changes…' });
+                    try {
+                      const result = await publishGardenToGitHub({
+                        password: ownerPassword,
+                        photos,
+                        settings: photoSettings,
+                        customization: draft,
+                        localSong,
+                        bundledSong,
+                        onProgress: (label) => setPublishMessage({ kind: 'info', text: label }),
+                      });
+                      onChangePhotos(result.updatedPhotos);
+                      if (result.savedSongConfig) {
+                        onChangeBundledSong(result.savedSongConfig);
+                      }
+                      setPublishMessage({
+                        kind: 'ok',
+                        text: result.songSkippedReason
+                          ? `Saved to GitHub! Vercel is redeploying. ${result.songSkippedReason}`
+                          : 'Saved to GitHub! Vercel is automatically rebuilding her link now.',
+                      });
+                    } catch (err) {
+                      setPublishMessage({
+                        kind: 'err',
+                        text: err instanceof Error ? err.message : 'Could not save to GitHub.',
+                      });
+                    } finally {
+                      setPublishing(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#c2b0f6] text-[#14101d] font-mono text-xs font-medium hover:bg-[#d7cbff] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
+                >
+                  <CloudUpload className="h-3.5 w-3.5" />
+                  {publishing ? 'Saving…' : 'Save to GitHub'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="font-mono text-[10px] text-[#a6a2bc] leading-relaxed">
+              <span className="text-[#f6c96e]">One-click GitHub auto-save:</span> Add{' '}
+              <code className="text-[#c2b0f6]">GITHUB_TOKEN</code>,{' '}
+              <code className="text-[#c2b0f6]">GITHUB_REPO</code>,{' '}
+              <code className="text-[#c2b0f6]">GITHUB_BRANCH</code>, and{' '}
+              <code className="text-[#c2b0f6]">OWNER_PUBLISH_PASSWORD</code> in Vercel Environment Variables to save directly to GitHub from here (never commit tokens to code).
+            </p>
+          )}
+          {publishMessage && (
+            <p
+              className={`font-mono text-[11px] ${
+                publishMessage.kind === 'ok'
+                  ? 'text-emerald-300'
+                  : publishMessage.kind === 'err'
+                  ? 'text-rose-300'
+                  : 'text-[#f6c96e]'
+              }`}
+            >
+              {publishMessage.text}
+            </p>
           )}
         </div>
 

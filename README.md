@@ -37,17 +37,27 @@ Edit `src/config/gardenConfig.ts`:
 
 To update the social preview card shown on Messenger/Instagram/X, update the `<meta property="og:*">` tags in `index.html` and replace the preview image URL with your absolute public HTTPS URL after deploying (e.g., `https://your-garden.vercel.app/preview.jpg`).
 
-## Publishing Her Photos, Song & Messages on Vercel
+## Automatic Save to GitHub (One-Click from the Studio)
 
-Photos and her song uploaded in your browser save privately in IndexedDB while you edit, so refreshing won't lose them. To keep **every photo, her favorite song, captions, and custom messages** permanently on your Vercel link for every device:
+This project includes a secure Vercel serverless endpoint (`api/publish.ts`) so edits you make in the **Private Owner Studio** can commit directly to your GitHub repo and trigger an automatic Vercel rebuild—without ever putting a GitHub token in browser code or asking for tokens in the UI.
 
-1. Open the **Private Owner Studio** (`?edit=1`, `#studio`, `Ctrl/Cmd + Shift + E`, or 5 quick taps on `Wildflowers in Code`).
-2. Upload her photos in **Photos**, upload her favorite song in **Favorite song**, and edit your messages, love letter, and highlighted lyric (`Lift your head to the sky`).
-3. If you uploaded a song file, click **Download file** in the **Favorite song** tab and drop it into `public/audio/` with that exact filename (for example, `public/audio/her-song.mp3`).
-4. In the **Photos** tab, click **Export for Vercel** to download `manifest.json` (which includes your photos, settings, song link, and custom text), and replace `public/photos/manifest.json`.
-5. Push/redeploy to Vercel and send her your clean link (e.g., `https://your-garden.vercel.app`).
+In **Vercel → Project Settings → Environment Variables**, add these 4 variables once, then redeploy:
 
-She will see every photo, hear her favorite song natively on iPhone/Android (no upload button shown), and **Customize** stays completely hidden.
+| Variable | Value |
+| --- | --- |
+| `GITHUB_TOKEN` | A fine-grained GitHub Personal Access Token with **Contents: Read and write** on this repository only |
+| `GITHUB_REPO` | Your repo in `owner/repo` format (for example, `yourname/bouquet-of-code`) |
+| `GITHUB_BRANCH` | Usually `main` |
+| `OWNER_PUBLISH_PASSWORD` | A private password only you know (asked before saving to GitHub) |
+
+After that, open your live Vercel site with `?edit=1` (or press `Ctrl/Cmd + Shift + E` / 5 quick taps on `Wildflowers in Code`), edit your photos, song, and messages, type your owner password, and click **Save to GitHub**:
+- Photos upload individually to `public/photos/` and keep `manifest.json` tiny and fast.
+- Song files up to **3.5 MB** upload directly to `public/audio/`. (For larger MP3s, upload the file once into `public/audio/` on GitHub and click **Save to GitHub** to link it.)
+- Vercel automatically rebuilds her live link in ~20 seconds with **Customize** hidden.
+
+### Manual Fallback (Without Setting Env Vars)
+
+You can also click **Export for Vercel** in the **Photos** tab to download `manifest.json`, replace `public/photos/manifest.json` (and put your song file in `public/audio/` via **Download file** in the **Favorite song** tab), and push to GitHub manually.
 
 ## Deploying to Vercel (Step-by-Step)
 
