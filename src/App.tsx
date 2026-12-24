@@ -45,6 +45,15 @@ import {
   savePhotoSettings,
 } from './engine/photoStore';
 import {
+  BundledSongConfig,
+  StoredLocalSong,
+  clearLocalSong,
+  isSupportedAudioFile,
+  loadLocalSong,
+  normalizeSongUrl,
+  saveLocalSongFile,
+} from './engine/songStore';
+import {
   DEFAULT_PHOTO_SETTINGS,
   GardenPhoto,
   PhotoDisplaySettings,
@@ -82,6 +91,9 @@ export default function App() {
   );
   const [studioTab, setStudioTab] = useState<'photos' | 'messages' | 'letter' | 'lyrics'>('photos');
   const [bundledPhotoCount, setBundledPhotoCount] = useState<number>(0);
+  const [localSong, setLocalSong] = useState<StoredLocalSong | null>(null);
+  const [localSongUrl, setLocalSongUrl] = useState<string | null>(null);
+  const [bundledSong, setBundledSong] = useState<BundledSongConfig | null>(null);
 
   const isOwnerMode = ownerUnlocked;
   const titleTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
@@ -117,35 +129,78 @@ export default function App() {
     let active = true;
     const isRecipientView = detectExplicitRecipient();
 
-    Promise.all([loadBundledAlbum(), loadAllPhotos()]).then(([bundled, localList]) => {
-      if (!active) return;
+    Promise.all([loadBundledAlbum(), loadAllPhotos(), loadLocalSong()]).then(
+      ([bundled, localList, savedSong]) => {
+        if (!active) return;
 
-      const bundledPhotos = bundled?.photos ?? [];
-      setBundledPhotoCount(bundledPhotos.length);
+        const bundledPhotos = bundled?.photos ?? [];
+        setBundledPhotoCount(bundledPhotos.length);
 
-      if (isRecipientView) {
-        if (bundledPhotos.length > 0) {
-          setPhotos(bundledPhotos);
-          if (bundled?.settings) setPhotoSettings(bundled.settings);
-        } else if (localList.length > 0) {
-          setPhotos(localList);
+        if (bundled?.song) {
+          setBundledSong(bundled.song);
         }
-      } else if (localList.length > 0) {
-        setPhotos(localList);
-      } else if (bundledPhotos.length > 0) {
-        setPhotos(bundledPhotos);
-        if (bundled?.settings) setPhotoSettings(bundled.settings);
-      }
 
-      if (bundled?.customization && !hasGiftHash() && !hasStoredCustomization()) {
-        setConfig(mergeCustomization(bundled.customization));
+        if (isRecipientView) {
+          if (bundledPhotos.length > 0) {
+            setPhotos(bundledPhotos);
+            if (bundled?.settings) setPhotoSettings(bundled.settings);
+          } else if (localList.length > 0) {
+            setPhotos(localList);
+          }
+          if (!bundled?.song && savedSong) {
+            setLocalSong(savedSong);
+          }
+        } else {
+          if (localList.length > 0) {
+            setPhotos(localList);
+          } else if (bundledPhotos.length > 0) {
+            setPhotos(bundledPhotos);
+            if (bundled?.settings) setPhotoSettings(bundled.settings);
+          }
+          if (savedSong) {
+            setLocalSong(savedSong);
+          }
+        }
+
+        if (bundled?.customization && !hasGiftHash() && !hasStoredCustomization()) {
+          setConfig(mergeCustomization(bundled.customization));
+        }
       }
-    });
+    );
 
     return () => {
       active = false;
     };
   }, []);
+
+  // Create and clean up a stable playable URL whenever the persisted local song changes
+  useEffect(() => {
+    if (!localSong) {
+      setLocalSongUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(localSong.blob);
+    setLocalSongUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [localSong]);
+
+  const handleSelectSongFile = useCallback(async (file: File) => {
+    if (!isSupportedAudioFile(file)) return;
+    const saved = await saveLocalSongFile(file);
+    setLocalSong(saved);
+  }, []);
+
+  const handleClearLocalSong = useCallback(async () => {
+    await clearLocalSong();
+    setLocalSong(null);
+  }, []);
+
+  const activeSongUrl = localSongUrl ?? (bundledSong?.url ? normalizeSongUrl(bundledSong.url) : null);
+  const activeSongSourceLabel = localSong
+    ? localSong.fileName
+    : bundledSong?.fileName || null;
 
   // Private owner keyboard shortcut (Ctrl/Cmd + Shift + E)
   useEffect(() => {
@@ -471,7 +526,7 @@ export default function App() {
               </a>
             )}
             <a href="#song" className="hover:text-[#f6c96e] transition-colors whitespace-nowrap shrink-0">
-              Soundtrack
+              Song
             </a>
             <a href="#letter" className="hover:text-[#f6c96e] transition-colors whitespace-nowrap shrink-0">
               Love letter
@@ -648,7 +703,7 @@ export default function App() {
                 onClick={() => scrollTo(songRef.current)}
                 className="font-mono text-xs tracking-wide text-[#c2b0f6] hover:text-[#f6c96e] border-b border-[#c2b0f6]/40 hover:border-[#f6c96e]/60 pb-1 transition-colors cursor-pointer"
               >
-                Continue to the song-inspired moments
+                Listen to her favorite song
               </button>
             </div>
           </Reveal>
@@ -674,28 +729,30 @@ export default function App() {
             )}
 
             <div className="relative z-10">
-              <div className="text-center mb-6 space-y-2">
+              <div className="text-center mb-4 space-y-2">
                 <p className="font-mono text-xs tracking-wide text-[#f6c96e]">
-                  Chapter 01 · Inspired by music
+                  Her favorite song
                 </p>
                 <h2
                   className="font-display text-3xl sm:text-4xl font-normal text-[#f4effa]"
                   style={{ textWrap: 'balance' }}
                 >
-                  You&rsquo;re just like a flower
+                  A Song for You
                 </h2>
               </div>
 
               <SongExperience
-                lyrics={config.lyrics}
                 songTitleLabel={config.songTitleLabel}
+                highlightedLyric={config.skyLyricQuote}
+                songUrl={activeSongUrl}
+                songSourceLabel={activeSongSourceLabel}
+                isOwnerMode={isOwnerMode}
                 soundEnabled={soundEnabled}
                 volume={volume}
                 onToggleSound={() => setSoundEnabled((s) => !s)}
                 onVolumeChange={setVolume}
                 onMoodChange={setSongMoodBoost}
-                onTriggerBloom={handleTriggerBloom}
-                onEnterMainCharacter={() => scrollTo(mainCharRef.current)}
+                onSelectSongFile={handleSelectSongFile}
                 onEnterSky={() => scrollTo(skyRef.current)}
               />
             </div>
@@ -719,7 +776,7 @@ export default function App() {
             />
             <div className="relative z-10 space-y-8">
               <p className="font-mono text-xs tracking-wide text-[#f6c96e]">
-                Chapter 02 · A quiet reminder
+                A quiet reminder
               </p>
 
               <h2
@@ -898,11 +955,16 @@ export default function App() {
         photos={photos}
         photoSettings={photoSettings}
         bundledPhotoCount={bundledPhotoCount}
+        localSong={localSong}
+        bundledSong={bundledSong}
         initialTab={studioTab}
         onClose={() => setCustomizeOpen(false)}
         onSave={handleSaveConfig}
         onChangePhotos={handleChangePhotos}
         onChangePhotoSettings={handleChangePhotoSettings}
+        onSelectSongFile={handleSelectSongFile}
+        onClearLocalSong={handleClearLocalSong}
+        onChangeBundledSong={setBundledSong}
         onReset={handleResetConfig}
         onPreviewAsRecipient={() => {
           setCustomizeOpen(false);

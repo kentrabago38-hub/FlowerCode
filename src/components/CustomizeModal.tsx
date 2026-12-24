@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
-import { Check, Copy, Eye, RotateCcw, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Check, Copy, Download, Eye, Music, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import {
   DEFAULT_CUSTOMIZATION,
   GardenCustomization,
-  LyricCue,
   buildShareableUrl,
 } from '../config/gardenConfig';
+import { BundledSongConfig, StoredLocalSong } from '../engine/songStore';
 import { GardenPhoto, PhotoDisplaySettings } from '../types/photos';
 import { PhotoManagerPanel } from './PhotoManagerPanel';
 
@@ -15,10 +15,15 @@ interface CustomizeModalProps {
   photos: GardenPhoto[];
   photoSettings: PhotoDisplaySettings;
   bundledPhotoCount: number;
+  localSong: StoredLocalSong | null;
+  bundledSong: BundledSongConfig | null;
   onClose: () => void;
   onSave: (next: GardenCustomization) => void;
   onChangePhotos: (next: GardenPhoto[]) => void;
   onChangePhotoSettings: (next: PhotoDisplaySettings) => void;
+  onSelectSongFile: (file: File) => void;
+  onClearLocalSong: () => void;
+  onChangeBundledSong: (song: BundledSongConfig | null) => void;
   onReset: () => void;
   onPreviewAsRecipient: () => void;
   initialTab?: 'photos' | 'messages' | 'letter' | 'lyrics';
@@ -30,14 +35,20 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
   photos,
   photoSettings,
   bundledPhotoCount,
+  localSong,
+  bundledSong,
   onClose,
   onSave,
   onChangePhotos,
   onChangePhotoSettings,
+  onSelectSongFile,
+  onClearLocalSong,
+  onChangeBundledSong,
   onReset,
   onPreviewAsRecipient,
   initialTab = 'photos',
 }) => {
+  const songInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<GardenCustomization>(config);
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<'photos' | 'messages' | 'letter' | 'lyrics'>(initialTab);
@@ -66,29 +77,6 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
     value: GardenCustomization[K]
   ) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const updateLyricText = (id: string, text: string) => {
-    setDraft((prev) => ({
-      ...prev,
-      lyrics: prev.lyrics.map((l) => (l.id === id ? { ...l, text } : l)),
-    }));
-  };
-
-  const updateLyricTime = (id: string, time: number) => {
-    setDraft((prev) => ({
-      ...prev,
-      lyrics: prev.lyrics
-        .map((l) => (l.id === id ? { ...l, time: Number.isNaN(time) ? 0 : time } : l))
-        .sort((a, b) => a.time - b.time),
-    }));
-  };
-
-  const updateLyricMood = (id: string, mood: LyricCue['mood']) => {
-    setDraft((prev) => ({
-      ...prev,
-      lyrics: prev.lyrics.map((l) => (l.id === id ? { ...l, mood } : l)),
-    }));
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -173,7 +161,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
               { id: 'photos', label: `Photos (${photos.length})` },
               { id: 'messages', label: 'Messages' },
               { id: 'letter', label: 'Love letter' },
-              { id: 'lyrics', label: 'Song lines' },
+              { id: 'lyrics', label: 'Favorite song' },
             ] as const
           ).map((item) => (
             <button
@@ -199,12 +187,22 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
               settings={photoSettings}
               customization={draft}
               bundledPhotoCount={bundledPhotoCount}
+              exportSong={
+                localSong
+                  ? {
+                      url: `/audio/${localSong.publicFileName}`,
+                      fileName: localSong.fileName,
+                      publicFileName: localSong.publicFileName,
+                    }
+                  : bundledSong
+              }
               onChangePhotos={onChangePhotos}
               onChangeSettings={onChangePhotoSettings}
               onImportCustomization={(next) => {
                 setDraft(next);
                 onSave(next);
               }}
+              onImportSong={onChangeBundledSong}
             />
           )}
 
@@ -364,54 +362,157 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
           )}
 
           {tab === 'lyrics' && (
-            <div className="space-y-4">
+            <div className="space-y-5">
               <p className="text-sm text-[#b7b1ce] leading-relaxed">
-                Replace these thematic lines with your own supplied lyrics and match each timestamp (in seconds) to the audio file you attach in the Song section.
+                Upload her favorite song so it stays saved here and exports cleanly for Vercel, plus customize the title and single highlighted lyric.
               </p>
-              {draft.lyrics.map((cue, idx) => (
-                <div
-                  key={cue.id}
-                  className="border-t border-white/10 pt-4 space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-xs text-[#f6c96e] tabular-nums">
-                      Line {idx + 1}
-                    </span>
-                    <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#9c96b8]">
-                      At (s)
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        value={cue.time}
-                        onChange={(e) => updateLyricTime(cue.id, Number(e.target.value))}
-                        className="w-16 rounded bg-[#12162d] border border-white/15 px-2 py-1 text-xs text-[#f4effa] tabular-nums focus:border-[#f6c96e] focus:outline-none"
-                      />
-                    </label>
-                    <select
-                      value={cue.mood}
-                      onChange={(e) =>
-                        updateLyricMood(cue.id, e.target.value as LyricCue['mood'])
-                      }
-                      aria-label={`Visual mood for line ${idx + 1}`}
-                      className="rounded bg-[#12162d] border border-white/15 px-2.5 py-1 text-xs font-mono text-[#e4dff2] focus:border-[#f6c96e] focus:outline-none"
-                    >
-                      <option value="bloom">bloom</option>
-                      <option value="shimmer">shimmer</option>
-                      <option value="warmth">warmth</option>
-                      <option value="mainCharacter">spotlight</option>
-                      <option value="sky">sky</option>
-                    </select>
+
+              {/* Permanent Vercel Song Setup Card */}
+              <div className="rounded-lg border border-white/12 bg-[#10142a] p-4 space-y-3.5">
+                <input
+                  ref={songInputRef}
+                  type="file"
+                  accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) onSelectSongFile(file);
+                  }}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Music className="h-4 w-4 text-[#f6c96e] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm text-[#f4effa] truncate">
+                        {localSong
+                          ? localSong.fileName
+                          : bundledSong?.fileName || 'No song file attached yet'}
+                      </p>
+                      <p className="font-mono text-[10px] text-[#9c96b8] truncate">
+                        {localSong
+                          ? `Target Vercel path: /audio/${localSong.publicFileName}`
+                          : bundledSong?.url
+                          ? `Bundled URL: ${bundledSong.url}`
+                          : 'MP3, M4A, WAV, or OGG supported'}
+                      </p>
+                    </div>
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => songInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#f6c96e] text-[#14101d] font-mono text-xs font-medium hover:bg-[#ffdb8e] cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {localSong || bundledSong ? 'Replace' : 'Upload song'}
+                    </button>
+                    {localSong && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = URL.createObjectURL(localSong.blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = localSong.publicFileName;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#f6c96e]/45 text-[#f6c96e] font-mono text-xs hover:bg-[#f6c96e]/12 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download file
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onClearLocalSong}
+                          aria-label="Remove local song"
+                          className="p-1.5 text-[#a6a2bc] hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelClass} htmlFor="custom-song-url">
+                    Or enter a hosted audio URL / Vercel path (optional)
+                  </label>
                   <input
+                    id="custom-song-url"
                     type="text"
-                    value={cue.text}
-                    onChange={(e) => updateLyricText(cue.id, e.target.value)}
                     className={inputClass}
-                    aria-label={`Text for line ${idx + 1}`}
+                    value={localSong ? `/audio/${localSong.publicFileName}` : (bundledSong?.url ?? '')}
+                    readOnly={Boolean(localSong)}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      onChangeBundledSong(
+                        val
+                          ? {
+                              url: val,
+                              fileName: draft.songTitleLabel || 'Her Favorite Song',
+                            }
+                          : null
+                      );
+                    }}
+                    placeholder="/audio/her-song.mp3 or https://..."
                   />
                 </div>
-              ))}
+
+                <p className="font-mono text-[10px] text-[#b7b1ce] leading-relaxed">
+                  <span className="text-[#f6c96e]">Keep on Vercel:</span> Place{' '}
+                  <code className="text-[#c2b0f6]">
+                    {localSong ? localSong.publicFileName : 'her-song.mp3'}
+                  </code>{' '}
+                  inside <code className="text-[#c2b0f6]">public/audio/</code>, click{' '}
+                  <strong className="text-[#f4effa]">Export for Vercel</strong> in the Photos tab to update{' '}
+                  <code className="text-[#c2b0f6]">public/photos/manifest.json</code>, then redeploy.
+                </p>
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="custom-song-title">
+                  Song title label
+                </label>
+                <input
+                  id="custom-song-title"
+                  type="text"
+                  className={inputClass}
+                  value={draft.songTitleLabel}
+                  onChange={(e) => updateField('songTitleLabel', e.target.value)}
+                  placeholder="Her Favorite Song"
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="custom-fav-lyric">
+                  Highlighted favorite lyric
+                </label>
+                <input
+                  id="custom-fav-lyric"
+                  type="text"
+                  className={inputClass}
+                  value={draft.skyLyricQuote}
+                  onChange={(e) => updateField('skyLyricQuote', e.target.value)}
+                  placeholder="Lift your head to the sky"
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="custom-fav-note">
+                  Whisper line beneath the lyric
+                </label>
+                <textarea
+                  id="custom-fav-note"
+                  rows={3}
+                  className={inputClass}
+                  value={draft.skyLyricNote}
+                  onChange={(e) => updateField('skyLyricNote', e.target.value)}
+                />
+              </div>
             </div>
           )}
         </div>

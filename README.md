@@ -37,17 +37,17 @@ Edit `src/config/gardenConfig.ts`:
 
 To update the social preview card shown on Messenger/Instagram/X, update the `<meta property="og:*">` tags in `index.html` and replace the preview image URL with your absolute public HTTPS URL after deploying (e.g., `https://your-garden.vercel.app/preview.jpg`).
 
-## Publishing Her Photos & Messages on Vercel
+## Publishing Her Photos, Song & Messages on Vercel
 
-Photos uploaded in your browser save privately in IndexedDB while you edit, so you can arrange everything safely first. To make **every photo, caption, placement, and custom message** visible to her on any phone from your plain Vercel link:
+Photos and her song uploaded in your browser save privately in IndexedDB while you edit, so refreshing won't lose them. To keep **every photo, her favorite song, captions, and custom messages** permanently on your Vercel link for every device:
 
 1. Open the **Private Owner Studio** (`?edit=1`, `#studio`, `Ctrl/Cmd + Shift + E`, or 5 quick taps on `Wildflowers in Code`).
-2. Upload her photos, add captions/placements, and edit your messages, love letter, and lyrics.
-3. In the **Photos** tab, click **Export for Vercel** to download `manifest.json`.
-4. Replace `public/photos/manifest.json` in this project with your downloaded file.
+2. Upload her photos in **Photos**, upload her favorite song in **Favorite song**, and edit your messages, love letter, and highlighted lyric (`Lift your head to the sky`).
+3. If you uploaded a song file, click **Download file** in the **Favorite song** tab and drop it into `public/audio/` with that exact filename (for example, `public/audio/her-song.mp3`).
+4. In the **Photos** tab, click **Export for Vercel** to download `manifest.json` (which includes your photos, settings, song link, and custom text), and replace `public/photos/manifest.json`.
 5. Push/redeploy to Vercel and send her your clean link (e.g., `https://your-garden.vercel.app`).
 
-She will see every photo and custom message immediately on her phone, and **Customize** stays completely hidden. (You can also reference regular image files stored in `public/photos/`, like `"dataUrl": "/photos/pic1.jpg"`.)
+She will see every photo, hear her favorite song natively on iPhone/Android (no upload button shown), and **Customize** stays completely hidden.
 
 ## Deploying to Vercel (Step-by-Step)
 

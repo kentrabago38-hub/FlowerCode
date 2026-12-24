@@ -19,6 +19,7 @@ import {
   isSupportedImageFile,
   parseAlbumJson,
 } from '../engine/photoStore';
+import { BundledSongConfig } from '../engine/songStore';
 import {
   ALL_PLACEMENTS,
   GardenPhoto,
@@ -32,9 +33,11 @@ interface PhotoManagerPanelProps {
   settings: PhotoDisplaySettings;
   customization: GardenCustomization;
   bundledPhotoCount: number;
+  exportSong: BundledSongConfig | null;
   onChangePhotos: (next: GardenPhoto[]) => void;
   onChangeSettings: (next: PhotoDisplaySettings) => void;
   onImportCustomization: (next: GardenCustomization) => void;
+  onImportSong: (song: BundledSongConfig | null) => void;
 }
 
 export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
@@ -42,9 +45,11 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
   settings,
   customization,
   bundledPhotoCount,
+  exportSong,
   onChangePhotos,
   onChangeSettings,
   onImportCustomization,
+  onImportSong,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -159,7 +164,7 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
   };
 
   const handleExport = () => {
-    const json = exportVercelManifestJson(photos, settings, customization);
+    const json = exportVercelManifestJson(photos, settings, customization, exportSong);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -169,7 +174,11 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    flashNotice('Downloaded manifest.json — replace public/photos/manifest.json & push to Vercel.');
+    flashNotice(
+      exportSong?.publicFileName
+        ? `Downloaded manifest.json! Also put ${exportSong.publicFileName} in public/audio/ before deploying.`
+        : 'Downloaded manifest.json — replace public/photos/manifest.json & push to Vercel.'
+    );
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,6 +192,9 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
       onChangeSettings(backup.settings);
       if (backup.customization) {
         onImportCustomization(mergeCustomization(backup.customization));
+      }
+      if (backup.song) {
+        onImportSong(backup.song);
       }
       flashNotice(`Imported ${backup.photos.length} memories.`);
     } catch {

@@ -4,6 +4,7 @@ import {
   PhotoDisplaySettings,
   PhotoPlacement,
 } from '../types/photos';
+import { BundledSongConfig, normalizeSongUrl } from './songStore';
 
 /**
  * Client-side IndexedDB photo store + automatic image resizer/compressor.
@@ -232,6 +233,7 @@ export interface AlbumBackupPayload {
   settings: PhotoDisplaySettings;
   photos: GardenPhoto[];
   customization?: Partial<import('../config/gardenConfig').GardenCustomization>;
+  song?: BundledSongConfig;
 }
 
 function normalizePhotoUrl(rawUrl: string): string {
@@ -299,7 +301,8 @@ export async function loadBundledAlbum(): Promise<AlbumBackupPayload | null> {
 export function exportAlbumJson(
   photos: GardenPhoto[],
   settings: PhotoDisplaySettings,
-  customization?: Partial<import('../config/gardenConfig').GardenCustomization>
+  customization?: Partial<import('../config/gardenConfig').GardenCustomization>,
+  song?: BundledSongConfig | null
 ): string {
   const payload: AlbumBackupPayload = {
     version: 1,
@@ -307,6 +310,7 @@ export function exportAlbumJson(
     settings,
     photos,
     ...(customization ? { customization } : {}),
+    ...(song && song.url ? { song } : {}),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -314,9 +318,28 @@ export function exportAlbumJson(
 export function exportVercelManifestJson(
   photos: GardenPhoto[],
   settings: PhotoDisplaySettings,
-  customization: import('../config/gardenConfig').GardenCustomization
+  customization: import('../config/gardenConfig').GardenCustomization,
+  song?: BundledSongConfig | null
 ): string {
-  return exportAlbumJson(photos, settings, customization);
+  return exportAlbumJson(photos, settings, customization, song);
+}
+
+function normalizeSongConfig(raw: unknown): BundledSongConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<BundledSongConfig>;
+  if (typeof candidate.url !== 'string' || !candidate.url.trim()) return undefined;
+  const url = normalizeSongUrl(candidate.url);
+  if (!url) return undefined;
+  return {
+    url,
+    fileName:
+      typeof candidate.fileName === 'string' && candidate.fileName.trim()
+        ? candidate.fileName.trim()
+        : 'favorite-song',
+    ...(typeof candidate.publicFileName === 'string' && candidate.publicFileName.trim()
+      ? { publicFileName: candidate.publicFileName.trim() }
+      : {}),
+  };
 }
 
 export function parseAlbumJson(raw: string): AlbumBackupPayload {
@@ -324,6 +347,7 @@ export function parseAlbumJson(raw: string): AlbumBackupPayload {
   if (!parsed || !Array.isArray(parsed.photos)) {
     throw new Error('Invalid album backup file.');
   }
+  const song = normalizeSongConfig(parsed.song);
   return {
     version: 1,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
@@ -335,6 +359,7 @@ export function parseAlbumJson(raw: string): AlbumBackupPayload {
     ...(parsed.customization && typeof parsed.customization === 'object'
       ? { customization: parsed.customization }
       : {}),
+    ...(song ? { song } : {}),
   };
 }
 

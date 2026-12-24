@@ -1,79 +1,91 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Music, Pause, Play, RotateCcw, Upload, Volume2, VolumeX } from 'lucide-react';
-import { LyricCue } from '../config/gardenConfig';
 import { gardenAudio } from '../engine/audioEngine';
 
 interface SongExperienceProps {
-  lyrics: LyricCue[];
   songTitleLabel: string;
+  highlightedLyric: string;
+  /** Resolved playable URL (local persisted blob URL, /audio/... on Vercel, or HTTPS URL) */
+  songUrl: string | null;
+  songSourceLabel?: string | null;
+  isOwnerMode: boolean;
   soundEnabled: boolean;
   volume: number;
   onToggleSound: () => void;
   onVolumeChange: (v: number) => void;
   onMoodChange: (mood: 'none' | 'bloom' | 'shimmer' | 'mainCharacter' | 'sky' | 'warmth') => void;
-  onTriggerBloom: () => void;
-  onEnterMainCharacter: () => void;
+  onSelectSongFile: (file: File) => void;
   onEnterSky: () => void;
 }
 
+const DEFAULT_DURATION_SEC = 40;
+
 export const SongExperience: React.FC<SongExperienceProps> = ({
-  lyrics,
   songTitleLabel,
+  highlightedLyric,
+  songUrl,
+  songSourceLabel = null,
+  isOwnerMode,
   soundEnabled,
   volume,
   onToggleSound,
   onVolumeChange,
   onMoodChange,
-  onTriggerBloom,
-  onEnterMainCharacter,
+  onSelectSongFile,
   onEnterSky,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [audioFileUrl, setAudioFileUrl] = useState<string | null>(null);
-  const [audioFileName, setAudioFileName] = useState<string | null>(null);
   const [audioDuration, setAudioDuration] = useState<number | null>(null);
+  const [audioError, setAudioError] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const lastCueIdRef = useRef<string | null>(null);
 
-  const fallbackDuration =
-    lyrics.length > 0 ? Math.max(...lyrics.map((l) => l.time)) + 7 : 40;
+  const hasAudioFile = Boolean(songUrl) && !audioError;
   const effectiveDuration =
-    audioDuration && Number.isFinite(audioDuration) && audioDuration > 0
+    hasAudioFile && audioDuration && Number.isFinite(audioDuration) && audioDuration > 0
       ? audioDuration
-      : fallbackDuration;
+      : DEFAULT_DURATION_SEC;
+
+  // Reset playback state smoothly if the configured song URL changes
+  useEffect(() => {
+    setAudioDuration(null);
+    setAudioError(false);
+    setElapsed(0);
+    setIsPlaying(false);
+    gardenAudio.stopAmbientPad();
+  }, [songUrl]);
 
   useEffect(() => {
     return () => {
-      if (audioFileUrl) URL.revokeObjectURL(audioFileUrl);
       gardenAudio.stopAmbientPad();
     };
-  }, [audioFileUrl]);
+  }, []);
 
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.volume = soundEnabled ? volume : 0;
     }
-    if (!soundEnabled && isPlaying && !audioFileUrl) {
+    if (!soundEnabled && isPlaying && !hasAudioFile) {
       gardenAudio.stopAmbientPad();
-    } else if (soundEnabled && isPlaying && !audioFileUrl) {
+    } else if (soundEnabled && isPlaying && !hasAudioFile) {
       gardenAudio.startAmbientPad();
     }
-  }, [soundEnabled, volume, isPlaying, audioFileUrl]);
+  }, [soundEnabled, volume, isPlaying, hasAudioFile]);
 
   useEffect(() => {
     if (!isPlaying) return;
 
     const id = window.setInterval(() => {
-      if (audioRef.current && audioFileUrl && !audioRef.current.paused) {
+      if (audioRef.current && hasAudioFile && !audioRef.current.paused) {
         setElapsed(audioRef.current.currentTime);
-      } else if (!audioFileUrl) {
+      } else if (!hasAudioFile) {
         setElapsed((prev) => {
           const next = prev + 0.12;
           if (next >= effectiveDuration) {
             setIsPlaying(false);
             gardenAudio.stopAmbientPad();
+            onMoodChange('none');
             return effectiveDuration;
           }
           return next;
@@ -82,50 +94,29 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
     }, 120);
 
     return () => window.clearInterval(id);
-  }, [isPlaying, audioFileUrl, effectiveDuration]);
-
-  let activeCue: LyricCue | null = null;
-  for (let i = 0; i < lyrics.length; i++) {
-    if (elapsed >= lyrics[i].time) {
-      activeCue = lyrics[i];
-    }
-  }
-  const activeIdx = activeCue ? lyrics.findIndex((l) => l.id === activeCue?.id) : -1;
-
-  useEffect(() => {
-    const id = activeCue?.id ?? null;
-    if (id !== lastCueIdRef.current) {
-      lastCueIdRef.current = id;
-      if (!activeCue) {
-        onMoodChange('none');
-      } else {
-        onMoodChange(activeCue.mood);
-        if (activeCue.mood === 'bloom') {
-          onTriggerBloom();
-        }
-      }
-    }
-  }, [activeCue, onMoodChange, onTriggerBloom]);
+  }, [isPlaying, hasAudioFile, effectiveDuration, onMoodChange]);
 
   const handlePlayToggle = () => {
     if (isPlaying) {
       setIsPlaying(false);
       audioRef.current?.pause();
       gardenAudio.stopAmbientPad();
+      onMoodChange('none');
       return;
     }
 
     if (elapsed >= effectiveDuration - 0.3) {
       setElapsed(0);
-      lastCueIdRef.current = null;
       if (audioRef.current) audioRef.current.currentTime = 0;
     }
 
     setIsPlaying(true);
-    if (audioFileUrl && audioRef.current) {
+    onMoodChange('sky');
+    if (hasAudioFile && audioRef.current) {
       audioRef.current.volume = soundEnabled ? volume : 0;
       audioRef.current.play().catch(() => {
         setIsPlaying(false);
+        onMoodChange('none');
       });
     } else if (soundEnabled) {
       gardenAudio.startAmbientPad();
@@ -134,9 +125,7 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
 
   const handleRestart = () => {
     setElapsed(0);
-    lastCueIdRef.current = null;
-    onMoodChange('none');
-    if (audioRef.current) {
+    if (audioRef.current && hasAudioFile) {
       audioRef.current.currentTime = 0;
       if (isPlaying) {
         audioRef.current.play().catch(() => {});
@@ -146,23 +135,15 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (audioFileUrl) URL.revokeObjectURL(audioFileUrl);
-    const url = URL.createObjectURL(file);
-    setAudioFileUrl(url);
-    setAudioFileName(file.name);
-    setAudioDuration(null);
-    setElapsed(0);
-    lastCueIdRef.current = null;
-    setIsPlaying(false);
-    gardenAudio.stopAmbientPad();
+    onSelectSongFile(file);
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const next = Number(e.target.value);
     setElapsed(next);
-    lastCueIdRef.current = null;
-    if (audioRef.current && audioFileUrl) {
+    if (audioRef.current && hasAudioFile) {
       audioRef.current.currentTime = next;
     }
   };
@@ -173,32 +154,21 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
     return `${m}:${String(s % 60).padStart(2, '0')}`;
   };
 
-  const renderHighlightedText = (cue: LyricCue) => {
-    if (!cue.highlight || !cue.text.includes(cue.highlight)) {
-      return cue.text;
-    }
-    const idx = cue.text.indexOf(cue.highlight);
-    const before = cue.text.slice(0, idx);
-    const after = cue.text.slice(idx + cue.highlight.length);
-    return (
-      <>
-        {before}
-        <span className="text-[#f6c96e] italic">{cue.highlight}</span>
-        {after}
-      </>
-    );
-  };
-
   return (
     <div className="mx-auto w-full max-w-2xl">
-      {audioFileUrl && (
+      {songUrl && !audioError && (
         <audio
           ref={audioRef}
-          src={audioFileUrl}
+          src={songUrl}
           preload="metadata"
+          playsInline
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) setAudioDuration(d);
+          }}
+          onError={() => {
+            setAudioError(true);
+            setIsPlaying(false);
           }}
           onEnded={() => {
             setIsPlaying(false);
@@ -207,40 +177,37 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
         />
       )}
 
-      {/* Active poetic lyric stage */}
-      <div className="min-h-[155px] sm:min-h-[180px] flex flex-col items-center justify-center text-center px-4 py-8">
-        {activeCue ? (
-          <div key={activeCue.id} className="animate-fade-up space-y-4">
-            <p className="font-mono text-xs text-[#9c96b8] tracking-wide tabular-nums">
-              Moment {activeIdx + 1} of {lyrics.length}
-            </p>
-            <blockquote
-              className="font-display text-2xl sm:text-3xl md:text-4xl font-normal leading-snug text-[#f4effa] max-w-xl"
-              style={{ textWrap: 'balance' }}
-            >
-              “{renderHighlightedText(activeCue)}”
-            </blockquote>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="font-display italic text-xl sm:text-2xl text-[#d7d0e8]">
-              Press play to watch the bouquet brighten alongside each line.
-            </p>
-            <p className="font-mono text-xs text-[#8f89ab]">
-              Use the gentle ambient harmony below or attach your own song file.
-            </p>
-          </div>
-        )}
+      {/* Single highlighted favorite lyric */}
+      <div className="py-6 sm:py-8 text-center">
+        <button
+          type="button"
+          onClick={onEnterSky}
+          className="group inline-flex flex-col items-center gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c96e] rounded-lg px-3 py-2"
+        >
+          <blockquote
+            className={`font-display italic text-[clamp(1.9rem,4.5vw,3rem)] font-normal leading-snug transition-colors duration-700 ${
+              isPlaying
+                ? 'sky-lyric-word'
+                : 'text-[#ffe6a7] group-hover:text-[#fff3cd]'
+            }`}
+            style={{ textWrap: 'balance' }}
+          >
+            “{highlightedLyric}”
+          </blockquote>
+          <span className="font-mono text-[11px] text-[#b7b1ce]/85 group-hover:text-[#f6c96e] transition-colors">
+            Her favorite line · tap to feel this moment
+          </span>
+        </button>
       </div>
 
-      {/* Slim editorial hairline player bar */}
+      {/* Pure minimal song player bar */}
       <div className="border-t border-b border-white/10 py-5 px-2 sm:px-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={handlePlayToggle}
-              aria-label={isPlaying ? 'Pause song experience' : 'Play song experience'}
+              aria-label={isPlaying ? 'Pause song' : 'Play song'}
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f6c96e] text-[#14101d] hover:bg-[#ffdb8e] active:scale-95 transition-all cursor-pointer"
             >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
@@ -249,7 +216,7 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
             <button
               type="button"
               onClick={handleRestart}
-              aria-label="Restart lyrics from beginning"
+              aria-label="Restart song"
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#b7b1ce] hover:text-[#f6c96e] active:scale-95 transition-all cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" />
@@ -258,9 +225,8 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="text-sm font-medium text-[#f4effa] truncate max-w-[175px] sm:max-w-[260px]">
-                  {audioFileName ?? songTitleLabel}
+                  {songTitleLabel}
                 </p>
-                {/* Lightweight CSS-only soundwave bars when playing */}
                 {isPlaying && soundEnabled && (
                   <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3 shrink-0">
                     <span className="sound-bar w-[2px] h-full bg-[#f6c96e]" style={{ animationDelay: '0s' }} />
@@ -272,7 +238,11 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
               <p className="font-mono text-[11px] text-[#9c96b8] tabular-nums">
                 {formatTime(elapsed)} / {formatTime(effectiveDuration)}
                 <span aria-hidden="true"> · </span>
-                {audioFileName ? 'Local audio attached' : 'Gentle ambient pad'}
+                {hasAudioFile
+                  ? songSourceLabel || 'Ready to play'
+                  : audioError
+                  ? 'Audio file missing — playing ambient pad'
+                  : 'Ambient pad'}
               </p>
             </div>
           </div>
@@ -313,69 +283,38 @@ export const SongExperience: React.FC<SongExperienceProps> = ({
 
         {/* Secondary actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="audio/*"
-              onChange={handleFilePick}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 font-mono text-xs text-[#c7c1dd] hover:text-[#f6c96e] transition-colors cursor-pointer min-h-[38px] whitespace-nowrap"
-            >
-              {audioFileName ? <Music className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-              {audioFileName ? 'Change audio file' : 'Attach your song'}
-            </button>
-          </div>
+          {isOwnerMode ? (
+            <div className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                onChange={handleFilePick}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 font-mono text-xs text-[#c7c1dd] hover:text-[#f6c96e] transition-colors cursor-pointer min-h-[38px] whitespace-nowrap"
+              >
+                {hasAudioFile ? <Music className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
+                {hasAudioFile ? 'Change song file' : 'Attach her favorite song'}
+              </button>
+            </div>
+          ) : (
+            <span className="font-mono text-[11px] text-[#8f89ab]">
+              Press play and feel every moment
+            </span>
+          )}
 
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="button"
-              onClick={onEnterMainCharacter}
-              className="font-mono text-xs text-[#f6c96e]/90 hover:text-[#ffe09a] border-b border-transparent hover:border-[#f6c96e]/50 transition-colors cursor-pointer whitespace-nowrap min-h-[36px]"
-            >
-              Main character moment
-            </button>
-            <button
-              type="button"
-              onClick={onEnterSky}
-              className="font-mono text-xs text-[#c2b0f6] hover:text-[#e6dcff] border-b border-transparent hover:border-[#c2b0f6]/50 transition-colors cursor-pointer whitespace-nowrap min-h-[36px]"
-            >
-              Lift your head to the sky
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onEnterSky}
+            className="font-mono text-xs text-[#c2b0f6] hover:text-[#e6dcff] border-b border-transparent hover:border-[#c2b0f6]/50 transition-colors cursor-pointer whitespace-nowrap min-h-[36px]"
+          >
+            {highlightedLyric}
+          </button>
         </div>
-      </div>
-
-      {/* Quick cue switcher */}
-      <div className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-mono text-[#908aad]">
-        {lyrics.map((cue, i) => {
-          const isCurrent = cue.id === activeCue?.id;
-          return (
-            <button
-              key={cue.id}
-              type="button"
-              onClick={() => {
-                setElapsed(cue.time);
-                lastCueIdRef.current = null;
-                if (audioRef.current && audioFileUrl) {
-                  audioRef.current.currentTime = cue.time;
-                }
-                onMoodChange(cue.mood);
-              }}
-              className={`cursor-pointer transition-colors whitespace-nowrap py-1 ${
-                isCurrent
-                  ? 'text-[#f6c96e] border-b border-[#f6c96e]/70'
-                  : 'hover:text-[#f4effa]'
-              }`}
-            >
-              {String(i + 1).padStart(2, '0')} · {cue.mood === 'mainCharacter' ? 'spotlight' : cue.mood}
-            </button>
-          );
-        })}
       </div>
     </div>
   );

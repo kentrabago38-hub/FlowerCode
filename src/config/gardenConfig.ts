@@ -116,7 +116,7 @@ export const DEFAULT_CUSTOMIZATION: GardenCustomization = {
   finalMessage:
     "You're just like a flower, but there's something about you that makes even the most beautiful garden feel incomplete without you.\n\nYou don't have to be perfect to be extraordinary. You don't have to prove anything to anyone to deserve all the beautiful things this world has to offer.\n\nSo, lift your head, keep blooming, and never forget that you are special.\n\nAnd in this little garden, you will always have flowers waiting for you.",
   finalSignature: 'To my favorite flower, in a garden full of stars.',
-  songTitleLabel: 'Your Soundtrack (attach any local audio file)',
+  songTitleLabel: 'Her Favorite Song',
   lyrics: DEFAULT_LYRIC_CUES,
 };
 
@@ -208,6 +208,7 @@ export function buildShareableUrl(config: GardenCustomization): string {
     letterClosing: config.letterClosing,
     finalMessage: config.finalMessage,
     finalSignature: config.finalSignature,
+    songTitleLabel: config.songTitleLabel,
     lyrics: config.lyrics,
   });
   const bytes = new TextEncoder().encode(payload);

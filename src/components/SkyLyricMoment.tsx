@@ -190,7 +190,7 @@ export const SkyLyricMoment: React.FC<SkyLyricMomentProps> = ({
       {/* Foreground poetic content */}
       <div className="relative z-10 space-y-8">
         <p className="font-mono text-xs tracking-wide text-[#d4c4ff]">
-          Chapter 03 · Look upward
+          Her favorite line · Look upward
         </p>
 
         {/* Word-by-word rising favorite lyric stage */}
