@@ -1,0 +1,6 @@
+{
+  "name": "A Bouquet Made of Code",
+  "description": "Real flowers may fade, but these were made to bloom forever. An interactive wildflower bouquet crafted entirely from colorful programming characters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

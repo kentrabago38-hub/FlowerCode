@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-hand: "Caveat", "Brush Script MT", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --garden-void: #060812;
+  --garden-midnight: #0b1022;
+  --garden-twilight: #181a36;
+  --garden-plum: #2a1d3d;
+  --garden-gold: #f6c96e;
+  --garden-rose: #f28fb0;
+  --garden-lavender: #c2b0f6;
+  --garden-ink: #f4effa;
+  --garden-muted: #a6a2bc;
+}
+
+html {
+  background-color: var(--garden-void);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--garden-void);
+  font-family: var(--font-display);
+  color: var(--garden-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #060812;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(194, 176, 246, 0.24);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 201, 110, 0.45);
+}
+
+/* Compositor-only keyframes */
+@keyframes caretBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes gentleFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes softPulseGlow {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes heartBeatSoft {
+  0%, 100% {
+    transform: scale(1);
+  }
+  18% {
+    transform: scale(1.16);
+  }
+  34% {
+    transform: scale(1.02);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+  68% {
+    transform: scale(1);
+  }
+}
+
+@keyframes particleDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.7);
+  }
+  20% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 14px), var(--dy, -90px), 0) scale(1.15);
+  }
+}
+
+@keyframes soundBarPulse {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes starDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  25% {
+    opacity: 0.7;
+  }
+  75% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -34px, 0);
+  }
+}
+
+@keyframes shimmerLine {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleX(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.08);
+  }
+}
+
+@keyframes skyWordRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.95);
+    filter: blur(2px);
+  }
+  65% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes skyRayRise {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translate3d(0, 8%, 0) scaleY(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(0, -6%, 0) scaleY(1.08);
+  }
+}
+
+@keyframes skyFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.75);
+  }
+  18% {
+    opacity: 0.85;
+  }
+  82% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -210px, 0) scale(1.15);
+  }
+}
+
+@keyframes skySheen {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.sky-lyric-word {
+  background: linear-gradient(
+    110deg,
+    #fff7e2 0%,
+    #f6c96e 28%,
+    #f7c5dd 56%,
+    #d6c7ff 82%,
+    #fff7e2 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: skySheen 7.5s ease-in-out infinite;
+  text-shadow: 0 0 28px rgba(246, 201, 110, 0.22);
+}
+
+.animate-caret {
+  animation: caretBlink 0.9s steps(1, end) infinite;
+}
+
+.animate-fade-up {
+  animation: gentleFadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gentle-float {
+  animation: gentleFloat 3.4s ease-in-out infinite;
+}
+
+.animate-soft-glow {
+  animation: softPulseGlow 3.2s ease-in-out infinite;
+}
+
+.animate-heart-soft {
+  animation: heartBeatSoft 2.4s ease-in-out infinite;
+}
+
+.animate-shimmer-line {
+  animation: shimmerLine 4.2s ease-in-out infinite;
+}
+
+.sound-bar {
+  transform-origin: bottom center;
+  animation: soundBarPulse 0.95s ease-in-out infinite;
+}
+
+/* 3D envelope perspective helpers */
+.envelope-stage {
+  perspective: 1100px;
+}
+
+.envelope-flap {
+  transform-origin: top center;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.envelope-flap.is-open {
+  transform: rotateX(175deg);
+}
+
+/* Safe area padding for iPhones / Messenger & Instagram webviews */
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-caret,
+  .animate-fade-up,
+  .animate-gentle-float,
+  .animate-soft-glow,
+  .animate-heart-soft,
+  .animate-shimmer-line,
+  .sound-bar,
+  .sky-lyric-word {
+    animation: none !important;
+  }
+  .envelope-flap {
+    transition-duration: 0.01ms !important;
+  }
+}
