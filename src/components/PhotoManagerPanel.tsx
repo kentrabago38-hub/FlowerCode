@@ -9,9 +9,13 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  GardenCustomization,
+  mergeCustomization,
+} from '../config/gardenConfig';
+import {
   compressImageFile,
   createGardenPhoto,
-  exportAlbumJson,
+  exportVercelManifestJson,
   isSupportedImageFile,
   parseAlbumJson,
 } from '../engine/photoStore';
@@ -26,15 +30,21 @@ import {
 interface PhotoManagerPanelProps {
   photos: GardenPhoto[];
   settings: PhotoDisplaySettings;
+  customization: GardenCustomization;
+  bundledPhotoCount: number;
   onChangePhotos: (next: GardenPhoto[]) => void;
   onChangeSettings: (next: PhotoDisplaySettings) => void;
+  onImportCustomization: (next: GardenCustomization) => void;
 }
 
 export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
   photos,
   settings,
+  customization,
+  bundledPhotoCount,
   onChangePhotos,
   onChangeSettings,
+  onImportCustomization,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -149,17 +159,17 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
   };
 
   const handleExport = () => {
-    const json = exportAlbumJson(photos, settings);
+    const json = exportVercelManifestJson(photos, settings, customization);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'bouquet-memories-backup.json';
+    a.download = 'manifest.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    flashNotice('Exported album backup JSON.');
+    flashNotice('Downloaded manifest.json — replace public/photos/manifest.json & push to Vercel.');
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -171,9 +181,12 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
       const backup = parseAlbumJson(text);
       onChangePhotos(backup.photos);
       onChangeSettings(backup.settings);
+      if (backup.customization) {
+        onImportCustomization(mergeCustomization(backup.customization));
+      }
       flashNotice(`Imported ${backup.photos.length} memories.`);
     } catch {
-      flashNotice('That file is not a valid album backup.');
+      flashNotice('That file is not a valid manifest or backup JSON.');
     }
   };
 
@@ -244,18 +257,17 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
           <button
             type="button"
             onClick={handleExport}
-            disabled={photos.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-white/15 text-[#d7d0e8] font-mono text-xs hover:border-[#c2b0f6] disabled:opacity-40 cursor-pointer min-h-[40px]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#f6c96e]/50 text-[#f6c96e] font-mono text-xs hover:bg-[#f6c96e]/12 cursor-pointer min-h-[40px]"
           >
             <Download className="h-3.5 w-3.5" />
-            Export backup
+            Export for Vercel
           </button>
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
             className="px-3.5 py-2 rounded-md border border-white/15 text-[#d7d0e8] font-mono text-xs hover:border-[#c2b0f6] cursor-pointer min-h-[40px]"
           >
-            Import backup
+            Import manifest
           </button>
         </div>
         {notice && (
@@ -305,8 +317,13 @@ export const PhotoManagerPanel: React.FC<PhotoManagerPanelProps> = ({
             className="w-full rounded-md bg-[#12162d] border border-white/15 px-3 py-2 text-sm text-[#f4effa] focus:border-[#f6c96e] focus:outline-none"
           />
         </div>
-        <p className="font-mono text-[10px] text-[#8f89ab] leading-relaxed">
-          Storage note: Photos save privately inside your browser (IndexedDB). For static publishing so everyone sees your uploaded photos on their own phones, export a backup JSON and bundle your images into the site assets before deploying.
+        <p className="font-mono text-[10px] text-[#b7b1ce] leading-relaxed">
+          <span className="text-[#f6c96e]">Vercel publishing:</span> Currently{' '}
+          <span className="text-[#f4effa]">{bundledPhotoCount}</span>{' '}
+          {bundledPhotoCount === 1 ? 'photo is' : 'photos are'} bundled inside{' '}
+          <code className="text-[#c2b0f6]">public/photos/manifest.json</code>. After uploading or editing photos and text here, click{' '}
+          <strong className="text-[#f4effa]">Export for Vercel</strong>, replace{' '}
+          <code className="text-[#c2b0f6]">public/photos/manifest.json</code> in your repo, and redeploy—she will see every photo & message on her phone, and Customize stays completely hidden.
         </p>
       </div>
 

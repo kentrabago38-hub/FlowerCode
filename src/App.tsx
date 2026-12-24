@@ -26,7 +26,10 @@ import {
   GardenCustomization,
   SceneMode,
   buildShareableUrl,
+  hasGiftHash,
+  hasStoredCustomization,
   loadCustomization,
+  mergeCustomization,
   resetCustomization,
   saveCustomization,
 } from './config/gardenConfig';
@@ -36,6 +39,7 @@ import {
   getPhotosForPlacement,
   getPrimaryPhotoForPlacement,
   loadAllPhotos,
+  loadBundledAlbum,
   loadPhotoSettings,
   saveAllPhotos,
   savePhotoSettings,
@@ -46,18 +50,18 @@ import {
   PhotoDisplaySettings,
 } from './types/photos';
 
-function detectRecipientLink(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (window.location.hash.startsWith('#gift=')) return true;
-  const params = new URLSearchParams(window.location.search);
-  return params.get('view') === 'recipient';
-}
-
 function detectExplicitStudio(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.location.hash === '#studio') return true;
   const params = new URLSearchParams(window.location.search);
   return params.get('edit') === '1';
+}
+
+function detectExplicitRecipient(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.location.hash.startsWith('#gift=')) return true;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('view') === 'recipient';
 }
 
 export default function App() {
@@ -68,14 +72,19 @@ export default function App() {
   );
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
-  // Private owner studio visibility — automatically hidden on recipient #gift= links
-  const [previewAsRecipient, setPreviewAsRecipient] = useState<boolean>(() =>
-    detectRecipientLink()
+  // Private owner studio visibility — HIDDEN by default on public Vercel links.
+  // Unlock only via ?edit=1, #studio, Ctrl/Cmd+Shift+E, or 5 quick taps on the title.
+  const [ownerUnlocked, setOwnerUnlocked] = useState<boolean>(() =>
+    !detectExplicitRecipient() && detectExplicitStudio()
   );
-  const [customizeOpen, setCustomizeOpen] = useState<boolean>(() => detectExplicitStudio());
+  const [customizeOpen, setCustomizeOpen] = useState<boolean>(() =>
+    !detectExplicitRecipient() && detectExplicitStudio()
+  );
   const [studioTab, setStudioTab] = useState<'photos' | 'messages' | 'letter' | 'lyrics'>('photos');
+  const [bundledPhotoCount, setBundledPhotoCount] = useState<number>(0);
 
-  const isOwnerMode = !previewAsRecipient;
+  const isOwnerMode = ownerUnlocked;
+  const titleTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
   const [introDone, setIntroDone] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
@@ -103,12 +112,36 @@ export default function App() {
   const letterRef = useRef<HTMLElement | null>(null);
   const finaleRef = useRef<HTMLElement | null>(null);
 
-  // Load persisted personal photographs from IndexedDB
+  // Load bundled Vercel manifest (for every visitor) + local IndexedDB drafts (for owner edits)
   useEffect(() => {
     let active = true;
-    loadAllPhotos().then((list) => {
-      if (active) setPhotos(list);
+    const isRecipientView = detectExplicitRecipient();
+
+    Promise.all([loadBundledAlbum(), loadAllPhotos()]).then(([bundled, localList]) => {
+      if (!active) return;
+
+      const bundledPhotos = bundled?.photos ?? [];
+      setBundledPhotoCount(bundledPhotos.length);
+
+      if (isRecipientView) {
+        if (bundledPhotos.length > 0) {
+          setPhotos(bundledPhotos);
+          if (bundled?.settings) setPhotoSettings(bundled.settings);
+        } else if (localList.length > 0) {
+          setPhotos(localList);
+        }
+      } else if (localList.length > 0) {
+        setPhotos(localList);
+      } else if (bundledPhotos.length > 0) {
+        setPhotos(bundledPhotos);
+        if (bundled?.settings) setPhotoSettings(bundled.settings);
+      }
+
+      if (bundled?.customization && !hasGiftHash() && !hasStoredCustomization()) {
+        setConfig(mergeCustomization(bundled.customization));
+      }
     });
+
     return () => {
       active = false;
     };
@@ -119,7 +152,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        setPreviewAsRecipient(false);
+        setOwnerUnlocked(true);
         setStudioTab('photos');
         setCustomizeOpen(true);
       }
@@ -127,6 +160,23 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Discreet 5-tap title unlock so the owner can open the studio on iOS/Android
+  const handleBrandTap = () => {
+    const now = Date.now();
+    if (now - titleTapRef.current.lastAt > 2000) {
+      titleTapRef.current = { count: 1, lastAt: now };
+    } else {
+      titleTapRef.current.count += 1;
+      titleTapRef.current.lastAt = now;
+    }
+    if (titleTapRef.current.count >= 5) {
+      titleTapRef.current = { count: 0, lastAt: 0 };
+      setOwnerUnlocked(true);
+      setStudioTab('photos');
+      setCustomizeOpen(true);
+    }
+  };
 
   // Update page document title softly when recipient name is customized
   useEffect(() => {
@@ -405,7 +455,8 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 sm:px-8 py-3">
           <a
             href="#garden"
-            className="font-display text-lg sm:text-xl tracking-tight text-[#f4effa] whitespace-nowrap shrink-0"
+            onClick={handleBrandTap}
+            className="font-display text-lg sm:text-xl tracking-tight text-[#f4effa] whitespace-nowrap shrink-0 select-none"
           >
             Wildflowers in Code
           </a>
@@ -846,6 +897,7 @@ export default function App() {
         config={config}
         photos={photos}
         photoSettings={photoSettings}
+        bundledPhotoCount={bundledPhotoCount}
         initialTab={studioTab}
         onClose={() => setCustomizeOpen(false)}
         onSave={handleSaveConfig}
@@ -854,7 +906,7 @@ export default function App() {
         onReset={handleResetConfig}
         onPreviewAsRecipient={() => {
           setCustomizeOpen(false);
-          setPreviewAsRecipient(true);
+          setOwnerUnlocked(false);
         }}
       />
     </div>

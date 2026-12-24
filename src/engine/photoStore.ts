@@ -231,16 +231,92 @@ export interface AlbumBackupPayload {
   exportedAt: string;
   settings: PhotoDisplaySettings;
   photos: GardenPhoto[];
+  customization?: Partial<import('../config/gardenConfig').GardenCustomization>;
 }
 
-export function exportAlbumJson(photos: GardenPhoto[], settings: PhotoDisplaySettings): string {
+function normalizePhotoUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const cleanRel = trimmed.replace(/^\/+/, '');
+  return `${normalizedBase}${cleanRel}`;
+}
+
+function normalizePhotoList(list: unknown[]): GardenPhoto[] {
+  return list
+    .filter((p): p is GardenPhoto => Boolean(p && typeof p === 'object' && typeof (p as GardenPhoto).id === 'string' && typeof (p as GardenPhoto).dataUrl === 'string'))
+    .map((p, idx): GardenPhoto => ({
+      ...p,
+      dataUrl: normalizePhotoUrl(p.dataUrl),
+      fileName: typeof p.fileName === 'string' ? p.fileName : `photo-${idx + 1}`,
+      caption: typeof p.caption === 'string' ? p.caption : '',
+      dateNote: typeof p.dateNote === 'string' ? p.dateNote : '',
+      order: typeof p.order === 'number' ? p.order : idx,
+      featured: Boolean(p.featured),
+      placements: Array.isArray(p.placements) ? p.placements : (['gallery'] as PhotoPlacement[]),
+      tiltDeg: typeof p.tiltDeg === 'number' ? p.tiltDeg : 0,
+      size: p.size === 'sm' || p.size === 'lg' ? p.size : 'md',
+      width: typeof p.width === 'number' && p.width > 0 ? p.width : 800,
+      height: typeof p.height === 'number' && p.height > 0 ? p.height : 1000,
+      aspect:
+        p.aspect === 'portrait' || p.aspect === 'landscape' || p.aspect === 'square'
+          ? p.aspect
+          : 'portrait',
+    }))
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Loads the static album bundled with the Vercel deployment at
+ * `public/photos/manifest.json` so every visitor on any phone sees your photos
+ * and custom text immediately without a backend or database.
+ */
+export async function loadBundledAlbum(): Promise<AlbumBackupPayload | null> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
+  try {
+    const base = import.meta.env.BASE_URL || '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    const res = await fetch(`${normalizedBase}photos/manifest.json`, {
+      cache: 'no-cache',
+    });
+    if (!res.ok) return null;
+    const raw = await res.text();
+    if (!raw.trim()) return null;
+    return parseAlbumJson(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function exportAlbumJson(
+  photos: GardenPhoto[],
+  settings: PhotoDisplaySettings,
+  customization?: Partial<import('../config/gardenConfig').GardenCustomization>
+): string {
   const payload: AlbumBackupPayload = {
     version: 1,
     exportedAt: new Date().toISOString(),
     settings,
     photos,
+    ...(customization ? { customization } : {}),
   };
-  return JSON.stringify(payload);
+  return JSON.stringify(payload, null, 2);
+}
+
+export function exportVercelManifestJson(
+  photos: GardenPhoto[],
+  settings: PhotoDisplaySettings,
+  customization: import('../config/gardenConfig').GardenCustomization
+): string {
+  return exportAlbumJson(photos, settings, customization);
 }
 
 export function parseAlbumJson(raw: string): AlbumBackupPayload {
@@ -255,18 +331,10 @@ export function parseAlbumJson(raw: string): AlbumBackupPayload {
       ...DEFAULT_PHOTO_SETTINGS,
       ...(parsed.settings ?? {}),
     },
-    photos: parsed.photos
-      .filter((p): p is GardenPhoto => Boolean(p && typeof p.id === 'string' && typeof p.dataUrl === 'string'))
-      .map((p, idx) => ({
-        ...p,
-        order: typeof p.order === 'number' ? p.order : idx,
-        placements: Array.isArray(p.placements) ? p.placements : ['gallery'],
-        tiltDeg: typeof p.tiltDeg === 'number' ? p.tiltDeg : 0,
-        size: p.size === 'sm' || p.size === 'lg' ? p.size : 'md',
-        aspect:
-          p.aspect === 'portrait' || p.aspect === 'landscape' || p.aspect === 'square'
-            ? p.aspect
-            : 'portrait',
-      })),
+    photos: normalizePhotoList(parsed.photos),
+    ...(parsed.customization && typeof parsed.customization === 'object'
+      ? { customization: parsed.customization }
+      : {}),
   };
 }
+

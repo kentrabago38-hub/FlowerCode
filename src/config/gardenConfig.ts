@@ -143,6 +143,20 @@ function decodeGiftHash(): Partial<GardenCustomization> | null {
   }
 }
 
+export function hasGiftHash(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.location.hash && window.location.hash.startsWith('#gift='));
+}
+
+export function hasStoredCustomization(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export function loadCustomization(): GardenCustomization {
   const fromHash = decodeGiftHash();
   if (fromHash) {
@@ -205,7 +219,7 @@ export function buildShareableUrl(config: GardenCustomization): string {
   return `${window.location.origin}${window.location.pathname}#gift=${encodeURIComponent(base64)}`;
 }
 
-function mergeCustomization(parsed: Partial<GardenCustomization>): GardenCustomization {
+export function mergeCustomization(parsed: Partial<GardenCustomization>): GardenCustomization {
   return {
     ...DEFAULT_CUSTOMIZATION,
     ...parsed,

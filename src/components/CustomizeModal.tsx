@@ -14,6 +14,7 @@ interface CustomizeModalProps {
   config: GardenCustomization;
   photos: GardenPhoto[];
   photoSettings: PhotoDisplaySettings;
+  bundledPhotoCount: number;
   onClose: () => void;
   onSave: (next: GardenCustomization) => void;
   onChangePhotos: (next: GardenPhoto[]) => void;
@@ -28,6 +29,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
   config,
   photos,
   photoSettings,
+  bundledPhotoCount,
   onClose,
   onSave,
   onChangePhotos,
@@ -138,7 +140,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
           <div className="min-w-0">
             <h2 className="font-display text-2xl text-[#f4effa]">Private Owner Studio</h2>
             <p className="font-mono text-[11px] text-[#9c96b8] mt-0.5 truncate">
-              Hidden in shared recipient links · Access anytime with Ctrl+Shift+E or ?edit=1
+              Hidden on your Vercel link · Open with Ctrl+Shift+E, ?edit=1, or 5 taps on title
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -195,8 +197,14 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
             <PhotoManagerPanel
               photos={photos}
               settings={photoSettings}
+              customization={draft}
+              bundledPhotoCount={bundledPhotoCount}
               onChangePhotos={onChangePhotos}
               onChangeSettings={onChangePhotoSettings}
+              onImportCustomization={(next) => {
+                setDraft(next);
+                onSave(next);
+              }}
             />
           )}
 

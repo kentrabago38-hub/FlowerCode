@@ -22,7 +22,7 @@ An interactive, mobile-responsive digital wildflower bouquet constructed entirel
 - **Your Cute Pictures, Personally Chosen** (`src/components/PhotoGallery.tsx`, `src/components/PolaroidFrame.tsx`, `src/components/PhotoLightbox.tsx`):
   Upload your own photographs (JPG, JPEG, PNG, or WebP) with automatic resizing and compression—no stock photos, AI substitutes, or placeholder internet URLs are ever inserted. Display them as Polaroids and rounded memory frames across four dedicated sections (**One of My Favorite Views**, **Every Little Moment With You**, **If I Could Keep One Moment Forever**, and **One Last Little Memory**), as floating accents around the bouquet and chapters, as a soft song backdrop, and tucked inside the unfolded digital love letter. Includes a full-screen lightbox viewer with keyboard and button navigation.
 - **Digital Love Letter**: Sealed 3D animated envelope that flips open to unfold a handwritten letter with floating glowing particles, a beating heart, and optional top/bottom embedded Polaroids.
-- **Private Owner Studio & Shareable Links** (`src/components/CustomizeModal.tsx`, `src/components/PhotoManagerPanel.tsx`): Personalize her name, your signature, every romantic message, the love letter, your own lyric lines with timestamps, and manage your uploaded photos (multi-upload, drag-and-drop, replace, delete, reorder, featured star, captions, date notes, sizes, tilt angles, placement toggles, and global decoration toggles). Use **Preview as her** or copy a share link (`#gift=...` or `?view=recipient`) to keep all editing tools and upload prompts hidden from the recipient. Open the Studio anytime with **Customize** (when not viewing a recipient link), `?edit=1`, `#studio`, or `Ctrl/Cmd+Shift+E`.
+- **Private Owner Studio & Hidden-by-Default Recipient View** (`src/components/CustomizeModal.tsx`, `src/components/PhotoManagerPanel.tsx`): **Customize**, upload prompts, and share-link buttons are **completely hidden by default** on every normal Vercel link. Open the Studio privately whenever you want with `?edit=1`, `#studio`, `Ctrl/Cmd + Shift + E`, or **5 quick taps** on the `Wildflowers in Code` title in the header.
 
 ## Customizing Defaults Directly in Code
 
@@ -37,12 +37,17 @@ Edit `src/config/gardenConfig.ts`:
 
 To update the social preview card shown on Messenger/Instagram/X, update the `<meta property="og:*">` tags in `index.html` and replace the preview image URL with your absolute public HTTPS URL after deploying (e.g., `https://your-garden.vercel.app/preview.jpg`).
 
-## Photo Storage & Backups (Static Site Note)
+## Publishing Her Photos & Messages on Vercel
 
-Because this project deploys as a static site with no backend, login, or exposed secrets, uploaded photos are resized/compressed and stored privately in your browser's **IndexedDB** (`bouquet_garden_photos_v1`).
+Photos uploaded in your browser save privately in IndexedDB while you edit, so you can arrange everything safely first. To make **every photo, caption, placement, and custom message** visible to her on any phone from your plain Vercel link:
 
-- Use **Export backup JSON** in the **Photos** tab of the Owner Studio to save your album and settings, and **Import backup JSON** to restore them on another browser.
-- **Important for public links:** Share links (`#gift=...`) carry text customizations only, because large image binaries do not fit in URLs. Photos uploaded in your browser appear immediately for you (and in the same browser/device), but to make uploaded photos visible to other people on different phones from a static Vercel/Netlify link, they would need to be committed/bundled with your deployment or restored via a backup JSON.
+1. Open the **Private Owner Studio** (`?edit=1`, `#studio`, `Ctrl/Cmd + Shift + E`, or 5 quick taps on `Wildflowers in Code`).
+2. Upload her photos, add captions/placements, and edit your messages, love letter, and lyrics.
+3. In the **Photos** tab, click **Export for Vercel** to download `manifest.json`.
+4. Replace `public/photos/manifest.json` in this project with your downloaded file.
+5. Push/redeploy to Vercel and send her your clean link (e.g., `https://your-garden.vercel.app`).
+
+She will see every photo and custom message immediately on her phone, and **Customize** stays completely hidden. (You can also reference regular image files stored in `public/photos/`, like `"dataUrl": "/photos/pic1.jpg"`.)
 
 ## Deploying to Vercel (Step-by-Step)
 
@@ -53,8 +58,7 @@ Because this project deploys as a static site with no backend, login, or exposed
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
 5. Click **Deploy**.
-6. Once deployed, copy your live HTTPS URL (for example, `https://a-bouquet-made-of-code.vercel.app`).
-7. Open that URL, open the **Private Owner Studio** (`Customize`, `?edit=1`, `#studio`, or `Ctrl/Cmd+Shift+E`) to personalize the names/messages/lyrics/letter and manage photos, click **Copy share link**, and send it through Messenger or Instagram DM.
+6. Send her the clean Vercel HTTPS URL—no `?view=recipient` parameter or `#gift=` hash is required to hide editing controls.
 
 No login, database, environment variables, or backend server are required.
 
